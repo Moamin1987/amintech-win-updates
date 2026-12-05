@@ -1,5 +1,11 @@
 name: build
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      role:
+        description: client or developer
+        required: false
+        default: client
 permissions:
   contents: write
 jobs:
@@ -20,6 +26,12 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in src.enc -out src.zip -pass env:SRC_PASS
           if ($LASTEXITCODE -ne 0) { throw "decrypt failed" }
           Expand-Archive src.zip -DestinationPath . -Force
+      - name: Set build role
+        shell: pwsh
+        run: |
+          $dev = "${{ inputs.role }}" -eq "developer"
+          $line = if ($dev) { "DEVELOPER = True" } else { "DEVELOPER = False" }
+          Set-Content -Path amintech_win/build_role.py -Value $line -Encoding utf8
       - name: Build exe
         run: |
           python -m pip install --upgrade pip
@@ -32,6 +44,13 @@ jobs:
         run: |
           $line = Select-String -Path amintech_win/__init__.py -Pattern '__version__ = "([0-9]+\.[0-9]+\.[0-9]+)"'
           $ver = $line.Matches[0].Groups[1].Value
+          if ("${{ inputs.role }}" -eq "developer") {
+            $tag = "v$ver-dev"
+            gh release delete $tag --yes --cleanup-tag 2>$null
+            gh release create $tag "dist/AminTech.exe" --draft --title "AminTech Windows $tag" --notes "developer build"
+            Write-Output "developer build: version.json untouched"
+            exit 0
+          }
           $tag = "v$ver"
           $sha = (Get-FileHash dist/AminTech.exe -Algorithm SHA256).Hash.ToLower()
           gh release delete $tag --yes --cleanup-tag 2>$null
