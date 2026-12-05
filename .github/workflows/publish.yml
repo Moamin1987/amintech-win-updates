@@ -1,0 +1,38 @@
+name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'version like 0.1.4'
+        required: true
+      sha256:
+        description: 'sha256 of the exe'
+        required: true
+      source_url:
+        description: 'public https url of the exe'
+        required: true
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify
+        run: |
+          curl -L --fail --retry 3 -o AminTech.exe "${{ inputs.source_url }}"
+          echo "${{ inputs.sha256 }}  AminTech.exe" | sha256sum -c -
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v${{ inputs.version }}" AminTech.exe --title "AminTech Windows v${{ inputs.version }}" --notes "unsigned build"
+      - name: Write version.json
+        run: |
+          printf '{"version":"%s","url":"https://github.com/%s/releases/download/v%s/AminTech.exe","sha256":"%s","notes":""}\n' \
+            "${{ inputs.version }}" "${{ github.repository }}" "${{ inputs.version }}" "${{ inputs.sha256 }}" > version.json
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add version.json
+          git commit -m "version ${{ inputs.version }}" || true
+          git push
